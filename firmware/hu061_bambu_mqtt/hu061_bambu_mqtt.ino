@@ -1,4 +1,5 @@
 #include <ESP8266WiFi.h>
+#include <ESP8266WiFiMulti.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266HTTPUpdateServer.h>
 #include <WiFiClientSecureBearSSL.h>
@@ -12,6 +13,7 @@ static const int OLED_SCL = 2;
 static const int BTN_PIN  = 3;
 
 SSD1306Wire display(0x3c, OLED_SDA, OLED_SCL);
+ESP8266WiFiMulti wifiMulti;
 ESP8266WebServer server(80);
 ESP8266HTTPUpdateServer httpUpdater;
 
@@ -27,13 +29,17 @@ struct Config {
   uint32_t magic;
   char ssid[33];
   char pass[65];
+  char ssid2[33];
+  char pass2[65];
+  char ssid3[33];
+  char pass3[65];
   char host[65];    // Printer IP (LAN) or us.mqtt.bambulab.com (Cloud)
   char serial[32];  // Printer Serial Number
   char user[32];    // "bblp" for LAN, or u_xxx for Cloud
   char token[512];  // LAN Access Code (8 chars) or Cloud JWT Token
 };
 
-static const uint32_t CFG_MAGIC = 0x424D5132;
+static const uint32_t CFG_MAGIC = 0x424D5133;
 Config cfg;
 bool apMode = false;
 bool portalActive = false;
@@ -126,7 +132,7 @@ void drawStatusScreen() {
     display.drawHorizontalLine(0, 17, 128);
     drawCenterText(20, "AP: HU061-Bambu", ArialMT_Plain_10);
     String staLine = (WiFi.status() == WL_CONNECTED)
-      ? (String(cfg.ssid).substring(0, 12) + ": " + WiFi.localIP().toString())
+      ? (WiFi.SSID().substring(0, 12) + ": " + WiFi.localIP().toString())
       : (strlen(cfg.ssid) ? (String(cfg.ssid).substring(0, 14) + ": NO") : "WiFi: Chua luu");
     drawCenterText(33, staLine, ArialMT_Plain_10);
     drawCenterText(48, "192.168.4.1", ArialMT_Plain_10);
@@ -194,7 +200,7 @@ String htmlEscape(const char* s) {
 
 void handleRoot() {
   String wifiSt = (WiFi.status() == WL_CONNECTED)
-    ? ("<span style='color:#3fb950'>Connected</span> (" + htmlEscape(cfg.ssid) + " &middot; " + WiFi.localIP().toString() + " &middot; " + String(WiFi.RSSI()) + "dBm)")
+    ? ("<span style='color:#3fb950'>Connected</span> (" + WiFi.SSID() + " &middot; " + WiFi.localIP().toString() + " &middot; " + String(WiFi.RSSI()) + "dBm)")
     : ("<span style='color:#f85149'>Disconnected</span> (" + String(strlen(cfg.ssid) ? htmlEscape(cfg.ssid) : String("none")) + ")");
   String mqttSt = mqttConnected ? "<span style='color:#3fb950'>Connected</span>" : "<span style='color:#d29922'>Disconnected</span>";
 
@@ -208,8 +214,12 @@ void handleRoot() {
                 "<div class='card'><h3>HU-061 BambuMQTT</h3>"
                 "<div class='st'>WiFi: " + wifiSt + "<br>MQTT: " + mqttSt + "</div>"
                 "<form method='POST' action='/save'>"
-                "WiFi SSID<input name='ssid' value='" + htmlEscape(cfg.ssid) + "' required>"
-                "WiFi Password<input name='pass' type='password' value='" + htmlEscape(cfg.pass) + "'>"
+                "WiFi 1 SSID<input name='ssid' value='" + htmlEscape(cfg.ssid) + "' required>"
+                "WiFi 1 Password<input name='pass' type='password' value='" + htmlEscape(cfg.pass) + "'>"
+                "WiFi 2 SSID (tuy chon)<input name='ssid2' value='" + htmlEscape(cfg.ssid2) + "'>"
+                "WiFi 2 Password<input name='pass2' type='password' value='" + htmlEscape(cfg.pass2) + "'>"
+                "WiFi 3 SSID (tuy chon)<input name='ssid3' value='" + htmlEscape(cfg.ssid3) + "'>"
+                "WiFi 3 Password<input name='pass3' type='password' value='" + htmlEscape(cfg.pass3) + "'>"
                 "Printer IP or Cloud Host<input name='host' value='" + htmlEscape(cfg.host) + "' placeholder='192.168.1.x or us.mqtt.bambulab.com' required>"
                 "Printer Serial<input name='serial' value='" + htmlEscape(cfg.serial) + "' required>"
                 "MQTT User (bblp for LAN)<input name='user' value='" + htmlEscape(cfg.user) + "' required>"
@@ -428,6 +438,10 @@ void handleCloudLogin() {
 void handleSave() {
   strlcpy(cfg.ssid, server.arg("ssid").c_str(), sizeof(cfg.ssid));
   strlcpy(cfg.pass, server.arg("pass").c_str(), sizeof(cfg.pass));
+  strlcpy(cfg.ssid2, server.arg("ssid2").c_str(), sizeof(cfg.ssid2));
+  strlcpy(cfg.pass2, server.arg("pass2").c_str(), sizeof(cfg.pass2));
+  strlcpy(cfg.ssid3, server.arg("ssid3").c_str(), sizeof(cfg.ssid3));
+  strlcpy(cfg.pass3, server.arg("pass3").c_str(), sizeof(cfg.pass3));
   strlcpy(cfg.host, server.arg("host").c_str(), sizeof(cfg.host));
   strlcpy(cfg.serial, server.arg("serial").c_str(), sizeof(cfg.serial));
   strlcpy(cfg.user, server.arg("user").c_str(), sizeof(cfg.user));
@@ -725,7 +739,10 @@ void setup() {
   }
 
   WiFi.mode(WIFI_STA);
-  WiFi.begin(cfg.ssid, cfg.pass);
+  if (strlen(cfg.ssid) > 0) wifiMulti.addAP(cfg.ssid, cfg.pass);
+  if (strlen(cfg.ssid2) > 0) wifiMulti.addAP(cfg.ssid2, cfg.pass2);
+  if (strlen(cfg.ssid3) > 0) wifiMulti.addAP(cfg.ssid3, cfg.pass3);
+  wifiMulti.run();
   startWebRoutes();
   bootMs = millis();
   mqttFailStartMs = millis();
@@ -754,7 +771,8 @@ void loop() {
 
   if (WiFi.status() != WL_CONNECTED) {
     mqttConnected = false;
-    if (!apMode && millis() - bootMs > 15000) {
+    wifiMulti.run(3000);
+    if (!apMode && millis() - bootMs > 20000) {
       startAPMode(false);
       return;
     }
