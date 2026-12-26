@@ -43,8 +43,22 @@ static const uint32_t CFG_MAGIC = 0x424D5133;
 Config cfg;
 bool apMode = false;
 bool portalActive = false;
+bool forceApBoot = false;
 unsigned long bootMs = 0;
 unsigned long mqttFailStartMs = 0;
+
+bool checkDoubleReset() {
+  uint32_t flag = 0;
+  ESP.rtcUserMemoryRead(0, &flag, sizeof(flag));
+  if (flag == 0x55AA1234) {
+    flag = 0;
+    ESP.rtcUserMemoryWrite(0, &flag, sizeof(flag));
+    return true;
+  }
+  flag = 0x55AA1234;
+  ESP.rtcUserMemoryWrite(0, &flag, sizeof(flag));
+  return false;
+}
 
 // Live printer state
 struct PrinterState {
@@ -766,12 +780,14 @@ void setup() {
   pinMode(BTN_PIN, INPUT_PULLUP);
   Wire.begin(OLED_SDA, OLED_SCL);
   display.init();
+  forceApBoot = checkDoubleReset();
   drawBambuSplash();
-  delay(1000);
+  delay(2500);
+  uint32_t clr = 0;
+  ESP.rtcUserMemoryWrite(0, &clr, sizeof(clr));
   loadConfig();
 
-  // Only force AP-only when no WiFi SSID is saved yet
-  delay(200);
+  // Force AP+STA on double-reset (or AP-only if no WiFi SSID saved yet)
   if (strlen(cfg.ssid) == 0 || digitalRead(BTN_PIN) == LOW) {
     startAPMode(false);
     return;
@@ -785,7 +801,7 @@ void setup() {
   startWebRoutes();
   bootMs = millis();
   mqttFailStartMs = millis();
-  if (strlen(cfg.host) == 0 || strlen(cfg.serial) == 0 || strlen(cfg.token) == 0) {
+  if (forceApBoot) {
     startAPMode(true);
   }
   drawStatusScreen();
