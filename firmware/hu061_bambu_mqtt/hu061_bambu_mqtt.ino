@@ -64,7 +64,7 @@ bool checkResetBehavior() {
   } else if (rs.bootPending == 1) {
     dbl = true;
   } else {
-    rs.page = (rs.page + 1) % 3;
+    rs.page = (rs.page + 1) % 2;
   }
   currentPage = rs.page;
   rs.bootPending = 1;
@@ -193,9 +193,7 @@ void drawStatusScreen() {
   } else if (st.printError != 0) {
     topState = "ERR!";
   } else if (page == 1) {
-    topState = "JOB & SPEED";
-  } else if (page == 2) {
-    topState = "TEMPS & NET";
+    topState = "DETAIL";
   } else {
     topState = String(st.gcodeState);
     if (topState == "RUNNING") topState = "PRINTING";
@@ -210,7 +208,7 @@ void drawStatusScreen() {
   display.drawProgressBar(0, 12, 127, 4, pct);
 
   if (page == 0) {
-    // --- Page 1: 2-Column Dashboard ---
+    // --- Screen A: 2-Column Dashboard ---
     display.setFont(ArialMT_Plain_10);
     display.setTextAlignment(TEXT_ALIGN_LEFT);
     display.drawString(1, 18, "LAYER");
@@ -240,36 +238,26 @@ void drawStatusScreen() {
     String modeTag = (strstr(cfg.host, "bambulab") != nullptr) ? "CLD" : "LAN";
     display.drawString(112, 53, modeTag);
     drawWifiBars(116, 63, WiFi.RSSI(), WiFi.status() == WL_CONNECTED);
-  } else if (page == 1) {
-    // --- Page 2: Job Filename & Speed ---
+  } else {
+    // --- Screen C: Detail (File, Temps, Speed, IP/Err) ---
     display.setFont(ArialMT_Plain_10);
     display.setTextAlignment(TEXT_ALIGN_LEFT);
     String fn = String(st.filename);
-    if (fn.length() > 21) fn = fn.substring(0, 20) + "..";
-    display.drawString(0, 18, "FILE: " + fn);
+    if (fn.length() > 16) fn = fn.substring(0, 15) + "..";
+    display.drawString(0, 17, "File: " + fn);
 
-    const char* spdName = (st.spdLvl == 1) ? "SILENT" : (st.spdLvl == 3) ? "SPORT" : (st.spdLvl == 4) ? "LUDIC" : "STD";
-    display.drawString(0, 32, "SPD : " + String(st.spdMag) + "% (" + spdName + ")");
+    String ns = "N:" + (st.nozzleTemp >= 0 ? String(st.nozzleTemp) : "--") + "/" + (st.nozzleTarget >= 0 ? String(st.nozzleTarget) : "--");
+    String bs = "B:" + (st.bedTemp >= 0 ? String(st.bedTemp) : "--") + "/" + (st.bedTarget >= 0 ? String(st.bedTarget) : "--");
+    display.drawString(0, 28, ns + "  " + bs);
 
-    display.drawHorizontalLine(0, 50, 128);
-    String errStr = (st.printError == 0) ? "ERR: OK" : ("ERR: 0x" + String(st.printError, HEX));
-    display.drawString(0, 53, errStr);
-    display.setTextAlignment(TEXT_ALIGN_RIGHT);
-    display.drawString(128, 53, "2/3");
-  } else {
-    // --- Page 3: Target Temps & Network ---
-    display.setFont(ArialMT_Plain_10);
-    display.setTextAlignment(TEXT_ALIGN_LEFT);
-    String ns = "NOZ: " + (st.nozzleTemp >= 0 ? String(st.nozzleTemp) : "--") + "/" + (st.nozzleTarget >= 0 ? String(st.nozzleTarget) : "--") + "C";
-    String bs = "BED: " + (st.bedTemp >= 0 ? String(st.bedTemp) : "--") + "/" + (st.bedTarget >= 0 ? String(st.bedTarget) : "--") + "C";
-    display.drawString(0, 17, ns);
-    display.drawString(0, 28, bs);
-    display.drawString(0, 39, "P-WIFI: " + String(st.printerWifi));
+    const char* spdName = (st.spdLvl == 1) ? "SIL" : (st.spdLvl == 3) ? "SPT" : (st.spdLvl == 4) ? "LUD" : "STD";
+    display.drawString(0, 39, "Spd:" + String(st.spdMag) + "% " + spdName + " W:" + String(st.printerWifi));
 
     display.drawHorizontalLine(0, 50, 128);
-    display.drawString(0, 53, "IP: " + WiFi.localIP().toString());
+    String bot = (st.printError != 0) ? ("ERR:0x" + String(st.printError, HEX)) : ("IP:" + WiFi.localIP().toString());
+    display.drawString(0, 53, bot);
     display.setTextAlignment(TEXT_ALIGN_RIGHT);
-    display.drawString(128, 53, "3/3");
+    display.drawString(128, 53, "C");
   }
 
   display.display();
@@ -899,12 +887,12 @@ void loop() {
     return;
   }
 
-  // Hold KEY1 for 3s at any time -> enter setup portal
+  // Hold KEY1 (if wired to GPIO3) for 5s at any time -> enter setup portal
   static unsigned long btnDownMs = 0;
   if (digitalRead(BTN_PIN) == LOW) {
     if (btnDownMs == 0) btnDownMs = millis();
-    else if (millis() - btnDownMs > 3000) {
-      startAPMode(false);
+    else if (millis() - btnDownMs > 5000) {
+      startAPMode(true);
       return;
     }
   } else {
