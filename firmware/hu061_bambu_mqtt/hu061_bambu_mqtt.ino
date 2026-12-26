@@ -146,42 +146,45 @@ void drawStatusScreen() {
   display.setTextAlignment(TEXT_ALIGN_LEFT);
   String topState = mqttConnected ? String(st.gcodeState) : (WiFi.status() == WL_CONNECTED ? "CONNECTING" : "WIFI...");
   if (topState == "RUNNING") topState = "PRINTING";
-  else if (topState == "FINISH") topState = "DONE";
-  display.drawString(16, 0, topState);
+  else if (topState == "FINISH") topState = "DONE!";
+  display.drawString(15, 0, topState);
 
   display.setTextAlignment(TEXT_ALIGN_RIGHT);
   display.drawString(128, 0, st.percent >= 0 ? (String(st.percent) + "%") : "--%");
 
   int pct = (st.percent >= 0 && st.percent <= 100) ? st.percent : 0;
-  display.drawProgressBar(0, 13, 127, 3, pct);
+  display.drawProgressBar(0, 12, 127, 4, pct);
 
-  // --- Cyan Body (y = 16..63) ---
+  // --- Cyan Body (y = 16..63): 2-Column Dashboard ---
+  display.setFont(ArialMT_Plain_10);
+  display.setTextAlignment(TEXT_ALIGN_LEFT);
+  display.drawString(1, 18, "LAYER");
+  display.drawString(68, 18, "TIME LEFT");
+  display.drawVerticalLine(63, 19, 29);
+
   display.setFont(ArialMT_Plain_16);
-  display.setTextAlignment(TEXT_ALIGN_LEFT);
-  display.drawString(0, 17, "LAYER");
-  display.setTextAlignment(TEXT_ALIGN_RIGHT);
   String layerVal = (st.layer >= 0) ? (String(st.layer) + (st.totalLayers > 0 ? "/" + String(st.totalLayers) : "")) : "--/--";
-  display.drawString(128, 17, layerVal);
+  display.drawString(1, 29, layerVal);
 
-  display.setTextAlignment(TEXT_ALIGN_LEFT);
-  display.drawString(0, 34, "LEFT");
-  display.setTextAlignment(TEXT_ALIGN_RIGHT);
   String timeVal = "--";
   if (st.remainingMin >= 0) {
     int h = st.remainingMin / 60;
     int m = st.remainingMin % 60;
     timeVal = (h > 0) ? (String(h) + "h " + String(m) + "m") : (String(m) + "m");
   }
-  display.drawString(128, 34, timeVal);
+  display.drawString(68, 29, timeVal);
 
-  // --- Bottom Divider & Temps + Signal ---
-  display.drawHorizontalLine(0, 52, 128);
+  // --- Bottom Divider & Temps + Mode + Signal ---
+  display.drawHorizontalLine(0, 50, 128);
   display.setFont(ArialMT_Plain_10);
   display.setTextAlignment(TEXT_ALIGN_LEFT);
   String nStr = "N:" + (st.nozzleTemp >= 0 ? String(st.nozzleTemp) + "C" : "--");
   String bStr = "B:" + (st.bedTemp >= 0 ? String(st.bedTemp) + "C" : "--");
-  display.drawString(0, 54, nStr + "  " + bStr);
+  display.drawString(0, 53, nStr + "  " + bStr);
 
+  display.setTextAlignment(TEXT_ALIGN_RIGHT);
+  String modeTag = (strstr(cfg.host, "bambulab") != nullptr) ? "CLD" : "LAN";
+  display.drawString(112, 53, modeTag);
   drawWifiBars(116, 63, WiFi.RSSI(), WiFi.status() == WL_CONNECTED);
 
   display.display();
@@ -220,10 +223,10 @@ void handleRoot() {
                 "WiFi 2 Password<input name='pass2' type='password' value='" + htmlEscape(cfg.pass2) + "'>"
                 "WiFi 3 SSID (tuy chon)<input name='ssid3' value='" + htmlEscape(cfg.ssid3) + "'>"
                 "WiFi 3 Password<input name='pass3' type='password' value='" + htmlEscape(cfg.pass3) + "'>"
-                "Printer IP or Cloud Host<input name='host' value='" + htmlEscape(cfg.host) + "' placeholder='192.168.1.x or us.mqtt.bambulab.com' required>"
-                "Printer Serial<input name='serial' value='" + htmlEscape(cfg.serial) + "' required>"
-                "MQTT User (bblp for LAN)<input name='user' value='" + htmlEscape(cfg.user) + "' required>"
-                "Access Code / Token<input name='token' type='password' value='" + htmlEscape(cfg.token) + "' required>"
+                "Printer IP or Cloud Host<input name='host' value='" + htmlEscape(cfg.host) + "' placeholder='192.168.1.x or us.mqtt.bambulab.com'>"
+                "Printer Serial<input name='serial' value='" + htmlEscape(cfg.serial) + "'>"
+                "MQTT User (bblp for LAN)<input name='user' value='" + htmlEscape(cfg.user) + "'>"
+                "Access Code / Token<input name='token' type='password' value='" + htmlEscape(cfg.token) + "' placeholder='De trong neu chi luu WiFi truoc'>"
                 "<button type='submit'>Save & Reboot</button></form></div>"
                 "<div class='card'><h3>Auto-Login Bambu Cloud</h3>"
                 "<form method='POST' action='/cloudlogin'>"
@@ -731,10 +734,10 @@ void setup() {
   delay(1000);
   loadConfig();
 
-  // Hold KEY1 button at boot or unconfigured -> AP setup portal
+  // Only force AP-only when no WiFi SSID is saved yet
   delay(200);
-  if (strlen(cfg.ssid) == 0 || strlen(cfg.host) == 0 || strlen(cfg.serial) == 0 || digitalRead(BTN_PIN) == LOW) {
-    startAPMode();
+  if (strlen(cfg.ssid) == 0 || digitalRead(BTN_PIN) == LOW) {
+    startAPMode(false);
     return;
   }
 
@@ -746,6 +749,9 @@ void setup() {
   startWebRoutes();
   bootMs = millis();
   mqttFailStartMs = millis();
+  if (strlen(cfg.host) == 0 || strlen(cfg.serial) == 0 || strlen(cfg.token) == 0) {
+    startAPMode(true);
+  }
   drawStatusScreen();
 }
 
