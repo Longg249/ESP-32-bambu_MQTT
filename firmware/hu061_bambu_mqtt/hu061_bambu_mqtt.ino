@@ -204,40 +204,50 @@ String htmlEscape(const char* s) {
 void handleRoot() {
   String wifiSt = (WiFi.status() == WL_CONNECTED)
     ? ("<span style='color:#3fb950'>Connected</span> (" + WiFi.SSID() + " &middot; " + WiFi.localIP().toString() + " &middot; " + String(WiFi.RSSI()) + "dBm)")
-    : ("<span style='color:#f85149'>Disconnected</span> (" + String(strlen(cfg.ssid) ? htmlEscape(cfg.ssid) : String("none")) + ")");
+    : ("<span style='color:#f85149'>Disconnected</span> (" + String(strlen(cfg.ssid) ? htmlEscape(cfg.ssid) : String("chua luu")) + ")");
   String mqttSt = mqttConnected ? "<span style='color:#3fb950'>Connected</span>" : "<span style='color:#d29922'>Disconnected</span>";
 
-  String html = "<!DOCTYPE html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                "<style>body{font-family:system-ui,sans-serif;background:#121417;color:#e6edf3;max-width:420px;margin:20px auto;padding:0 12px}"
-                ".card{background:#1b1f24;border:1px solid #2d333b;border-radius:10px;padding:16px;margin-bottom:14px}"
-                ".st{font-size:13px;line-height:1.6;margin-bottom:10px;padding:8px 10px;background:#0d1117;border-radius:6px;border:1px solid #30363d}"
-                "h3{margin:0 0 12px;color:#00ae42}label{font-size:12px;color:#8b949e}"
-                "input,select,button{width:100%;padding:9px;margin:4px 0 10px;box-sizing:border-box;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3}"
-                "button{background:#00ae42;border:none;font-weight:600;color:#fff;cursor:pointer}a{color:#58a6ff}</style></head><body>"
+  String html = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                "<style>body{font-family:system-ui,sans-serif;background:#121417;color:#e6edf3;max-width:420px;margin:16px auto;padding:0 12px}"
+                ".card{background:#1b1f24;border:1px solid #2d333b;border-radius:10px;padding:14px;margin-bottom:12px}"
+                ".st{font-size:13px;line-height:1.6;padding:8px 10px;background:#0d1117;border-radius:6px;border:1px solid #30363d}"
+                "h3{margin:0 0 10px;color:#00ae42;font-size:15px}label{font-size:12px;color:#8b949e;display:block;margin-top:6px}"
+                "input,select,button{width:100%;padding:8px;margin:4px 0 8px;box-sizing:border-box;border-radius:6px;border:1px solid #30363d;background:#0d1117;color:#e6edf3}"
+                "button{background:#00ae42;border:none;font-weight:600;color:#fff;cursor:pointer;margin-top:6px}"
+                ".btn2{background:#30363d}a{color:#58a6ff;text-decoration:none}</style></head><body>"
+
                 "<div class='card'><h3>HU-061 BambuMQTT</h3>"
-                "<div class='st'>WiFi: " + wifiSt + "<br>MQTT: " + mqttSt + "</div>"
-                "<form method='POST' action='/save'>"
-                "WiFi 1 SSID<input name='ssid' value='" + htmlEscape(cfg.ssid) + "' required>"
-                "WiFi 1 Password<input name='pass' type='password' value='" + htmlEscape(cfg.pass) + "'>"
-                "WiFi 2 SSID (tuy chon)<input name='ssid2' value='" + htmlEscape(cfg.ssid2) + "'>"
-                "WiFi 2 Password<input name='pass2' type='password' value='" + htmlEscape(cfg.pass2) + "'>"
-                "WiFi 3 SSID (tuy chon)<input name='ssid3' value='" + htmlEscape(cfg.ssid3) + "'>"
-                "WiFi 3 Password<input name='pass3' type='password' value='" + htmlEscape(cfg.pass3) + "'>"
-                "Printer IP or Cloud Host<input name='host' value='" + htmlEscape(cfg.host) + "' placeholder='192.168.1.x or us.mqtt.bambulab.com'>"
-                "Printer Serial<input name='serial' value='" + htmlEscape(cfg.serial) + "'>"
-                "MQTT User (bblp for LAN)<input name='user' value='" + htmlEscape(cfg.user) + "'>"
-                "Access Code / Token<input name='token' type='password' value='" + htmlEscape(cfg.token) + "' placeholder='De trong neu chi luu WiFi truoc'>"
-                "<button type='submit'>Save & Reboot</button></form></div>"
-                "<div class='card'><h3>Auto-Login Bambu Cloud</h3>"
+                "<div class='st'>WiFi: " + wifiSt + "<br>MQTT: " + mqttSt + "</div></div>"
+
+                "<div class='card'><h3>1. Cai dat Wi-Fi (toi da 3 mang)</h3>"
+                "<form method='POST' action='/savewifi'>"
+                "<label>WiFi 1 (bat buoc)</label><input name='ssid' value='" + htmlEscape(cfg.ssid) + "' placeholder='Ten WiFi 2.4GHz' required>"
+                "<input name='pass' type='password' value='" + htmlEscape(cfg.pass) + "' placeholder='Mat khau WiFi 1'>"
+                "<label>WiFi 2 (tuy chon)</label><input name='ssid2' value='" + htmlEscape(cfg.ssid2) + "' placeholder='WiFi cong ty / du phong'>"
+                "<input name='pass2' type='password' value='" + htmlEscape(cfg.pass2) + "' placeholder='Mat khau WiFi 2'>"
+                "<label>WiFi 3 (tuy chon)</label><input name='ssid3' value='" + htmlEscape(cfg.ssid3) + "' placeholder='Hotspot dien thoai'>"
+                "<input name='pass3' type='password' value='" + htmlEscape(cfg.pass3) + "' placeholder='Mat khau WiFi 3'>"
+                "<button type='submit'>Luu Wi-Fi &amp; Ket noi</button></form></div>"
+
+                "<div class='card'><h3>2A. Dang nhap Bambu Cloud (Tu dong)</h3>"
                 "<form method='POST' action='/cloudlogin'>"
-                "Region<select name='region'><option value='global'>Global (us.mqtt.bambulab.com)</option>"
+                "<label>Khu vuc</label><select name='region'><option value='global'>Global (us.mqtt.bambulab.com)</option>"
                 "<option value='cn'>China (cn.mqtt.bambulab.com)</option></select>"
-                "Bambu Email<input name='email' type='email' required>"
-                "Password (bo trong neu nhap Email Code)<input name='cpass' type='password'>"
-                "Email Verify Code (6 so, neu co)<input name='code' placeholder='123456'>"
-                "Printer Serial<input name='serial' value='" + htmlEscape(cfg.serial) + "' required>"
-                "<button type='submit' name='act' value='sendcode' style='background:#30363d'>Gui Ma Email (khong can Pass)</button>"
-                "<button type='submit' name='act' value='login'>Login & Lay Token</button></form></div>"
+                "<label>Bambu Email</label><input name='email' type='email' placeholder='email@domain.com' required>"
+                "<label>Mat khau (bo trong neu dung ma Email)</label><input name='cpass' type='password' placeholder='Tuy chon'>"
+                "<label>Ma xac thuc Email (6 so)</label><input name='code' placeholder='123456'>"
+                "<label>Printer Serial (SN)</label><input name='serial' value='" + htmlEscape(cfg.serial) + "' placeholder='03919A...' required>"
+                "<button type='submit' name='act' value='sendcode' class='btn2'>Gui Ma Email (khong can Pass)</button>"
+                "<button type='submit' name='act' value='login'>Login &amp; Lay Token</button></form></div>"
+
+                "<div class='card'><h3>2B. Nhap thu cong (LAN hoac Token)</h3>"
+                "<form method='POST' action='/savemqtt'>"
+                "<label>Printer IP (LAN) hoac Cloud Host</label><input name='host' value='" + htmlEscape(cfg.host) + "' placeholder='192.168.1.x hoac us.mqtt.bambulab.com' required>"
+                "<label>Printer Serial (SN)</label><input name='serial' value='" + htmlEscape(cfg.serial) + "' required>"
+                "<label>MQTT User (bblp cho LAN)</label><input name='user' value='" + htmlEscape(cfg.user) + "' required>"
+                "<label>Access Code (8 ky tu) / Cloud Token</label><input name='token' type='password' value='" + htmlEscape(cfg.token) + "' required>"
+                "<button type='submit'>Luu MQTT &amp; Khoi dong lai</button></form></div>"
+
                 "<p style='text-align:center'><a href='/debug'>Debug Log</a> &middot; <a href='/update'>OTA Update (.bin)</a></p></body></html>";
   server.send(200, "text/html", html);
 }
@@ -454,19 +464,26 @@ void handleCloudLogin() {
   server.send(400, "text/html", "<h3>Loi HTTP " + String(httpCode) + ": " + err + "</h3><a href='/'>Quay lai</a>");
 }
 
-void handleSave() {
+void handleSaveWifi() {
   strlcpy(cfg.ssid, server.arg("ssid").c_str(), sizeof(cfg.ssid));
   strlcpy(cfg.pass, server.arg("pass").c_str(), sizeof(cfg.pass));
   strlcpy(cfg.ssid2, server.arg("ssid2").c_str(), sizeof(cfg.ssid2));
   strlcpy(cfg.pass2, server.arg("pass2").c_str(), sizeof(cfg.pass2));
   strlcpy(cfg.ssid3, server.arg("ssid3").c_str(), sizeof(cfg.ssid3));
   strlcpy(cfg.pass3, server.arg("pass3").c_str(), sizeof(cfg.pass3));
+  saveConfig();
+  server.send(200, "text/html", "<h3>Da luu Wi-Fi! Dang khoi dong lai de ket noi...</h3>");
+  delay(800);
+  ESP.restart();
+}
+
+void handleSaveMqtt() {
   strlcpy(cfg.host, server.arg("host").c_str(), sizeof(cfg.host));
   strlcpy(cfg.serial, server.arg("serial").c_str(), sizeof(cfg.serial));
   strlcpy(cfg.user, server.arg("user").c_str(), sizeof(cfg.user));
   strlcpy(cfg.token, server.arg("token").c_str(), sizeof(cfg.token));
   saveConfig();
-  server.send(200, "text/html", "<h3>Saved! Rebooting...</h3>");
+  server.send(200, "text/html", "<h3>Da luu MQTT! Dang khoi dong lai...</h3>");
   delay(800);
   ESP.restart();
 }
@@ -474,7 +491,8 @@ void handleSave() {
 void startWebRoutes() {
   if (portalActive) return;
   server.on("/", handleRoot);
-  server.on("/save", HTTP_POST, handleSave);
+  server.on("/savewifi", HTTP_POST, handleSaveWifi);
+  server.on("/savemqtt", HTTP_POST, handleSaveMqtt);
   server.on("/cloudlogin", HTTP_POST, handleCloudLogin);
   server.on("/debug", handleDebug);
   httpUpdater.setup(&server, "/update");
@@ -712,10 +730,12 @@ void pollMqtt() {
 
     if ((type & 0xF0) == 0x30) {
       // PUBLISH: skip topic + optional packetId (QoS > 0)
+      if (rem < 2) return;
       uint8_t th, tl;
       if (!readByteTimeout(th, 500) || !readByteTimeout(tl, 500)) return;
       uint16_t tlen = (th << 8) | tl;
       rem -= 2;
+      if (tlen > rem) return;
       for (uint16_t i = 0; i < tlen && rem > 0; i++) {
         uint8_t d;
         if (!readByteTimeout(d, 500)) return;
@@ -793,7 +813,11 @@ void loop() {
 
   if (WiFi.status() != WL_CONNECTED) {
     mqttConnected = false;
-    wifiMulti.run(3000);
+    static unsigned long lastWifiScanMs = 0;
+    if (!apMode && millis() - lastWifiScanMs > 6000) {
+      lastWifiScanMs = millis();
+      wifiMulti.run(1500);
+    }
     if (!apMode && millis() - bootMs > 20000) {
       startAPMode(false);
       return;
@@ -806,6 +830,11 @@ void loop() {
   }
 
   if (!mqttConnected) {
+    bool hasMqttCfg = (strlen(cfg.host) > 0 && strlen(cfg.serial) > 0 && strlen(cfg.token) > 0);
+    if (!hasMqttCfg) {
+      if (!apMode) startAPMode(true);
+      return;
+    }
     if (!apMode && millis() - mqttFailStartMs > 15000) {
       startAPMode(true);
       return;
