@@ -44,20 +44,40 @@ Config cfg;
 bool apMode = false;
 bool portalActive = false;
 bool forceApBoot = false;
+uint8_t currentPage = 0;
 unsigned long bootMs = 0;
 unsigned long mqttFailStartMs = 0;
 
-bool checkDoubleReset() {
-  uint32_t flag = 0;
-  ESP.rtcUserMemoryRead(0, &flag, sizeof(flag));
-  if (flag == 0x55AA1234) {
-    flag = 0;
-    ESP.rtcUserMemoryWrite(0, &flag, sizeof(flag));
-    return true;
+struct RtcState {
+  uint32_t magic;
+  uint8_t page;
+  uint8_t bootPending;
+};
+
+bool checkResetBehavior() {
+  RtcState rs;
+  ESP.rtcUserMemoryRead(0, (uint32_t*)&rs, sizeof(rs));
+  bool dbl = false;
+  if (rs.magic != 0x55AA1234) {
+    rs.magic = 0x55AA1234;
+    rs.page = 0;
+  } else if (rs.bootPending == 1) {
+    dbl = true;
+  } else {
+    rs.page = (rs.page + 1) % 3;
   }
-  flag = 0x55AA1234;
-  ESP.rtcUserMemoryWrite(0, &flag, sizeof(flag));
-  return false;
+  currentPage = rs.page;
+  rs.bootPending = 1;
+  ESP.rtcUserMemoryWrite(0, (uint32_t*)&rs, sizeof(rs));
+  return dbl;
+}
+
+void clearBootPending() {
+  RtcState rs;
+  rs.magic = 0x55AA1234;
+  rs.page = currentPage;
+  rs.bootPending = 0;
+  ESP.rtcUserMemoryWrite(0, (uint32_t*)&rs, sizeof(rs));
 }
 
 // Live printer state
@@ -162,9 +182,7 @@ void drawStatusScreen() {
   }
 
   // --- Yellow Header (y = 0..15) ---
-  uint32_t cyc = (millis() / 1000) % 12;
-  int page = (cyc < 6) ? 0 : (cyc < 9) ? 1 : 2;
-  if (!mqttConnected) page = 0;
+  int page = mqttConnected ? (int)currentPage : 0;
 
   drawBambuLogo12(0, 0);
   display.setFont(ArialMT_Plain_10);
@@ -847,11 +865,10 @@ void setup() {
   pinMode(BTN_PIN, INPUT_PULLUP);
   Wire.begin(OLED_SDA, OLED_SCL);
   display.init();
-  forceApBoot = checkDoubleReset();
+  forceApBoot = checkResetBehavior();
   drawBambuSplash();
   delay(2500);
-  uint32_t clr = 0;
-  ESP.rtcUserMemoryWrite(0, &clr, sizeof(clr));
+  clearBootPending();
   loadConfig();
 
   // Force AP+STA on double-reset (or AP-only if no WiFi SSID saved yet)
