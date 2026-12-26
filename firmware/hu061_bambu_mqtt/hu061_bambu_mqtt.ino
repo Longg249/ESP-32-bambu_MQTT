@@ -63,12 +63,19 @@ bool checkDoubleReset() {
 // Live printer state
 struct PrinterState {
   char gcodeState[16] = "WAIT";
+  char filename[32] = "--";
+  char printerWifi[12] = "--";
   int percent = -1;
   int remainingMin = -1;
   int layer = -1;
   int totalLayers = -1;
   int nozzleTemp = -1;
+  int nozzleTarget = -1;
   int bedTemp = -1;
+  int bedTarget = -1;
+  int spdMag = 100;
+  int spdLvl = 2;
+  uint32_t printError = 0;
   unsigned long lastMsgMs = 0;
 } st;
 
@@ -155,12 +162,27 @@ void drawStatusScreen() {
   }
 
   // --- Yellow Header (y = 0..15) ---
+  uint32_t cyc = (millis() / 1000) % 12;
+  int page = (cyc < 6) ? 0 : (cyc < 9) ? 1 : 2;
+  if (!mqttConnected) page = 0;
+
   drawBambuLogo12(0, 0);
   display.setFont(ArialMT_Plain_10);
   display.setTextAlignment(TEXT_ALIGN_LEFT);
-  String topState = mqttConnected ? String(st.gcodeState) : (WiFi.status() == WL_CONNECTED ? "CONNECTING" : "WIFI...");
-  if (topState == "RUNNING") topState = "PRINTING";
-  else if (topState == "FINISH") topState = "DONE!";
+  String topState;
+  if (!mqttConnected) {
+    topState = (WiFi.status() == WL_CONNECTED) ? "CONNECTING" : "WIFI...";
+  } else if (st.printError != 0) {
+    topState = "ERR!";
+  } else if (page == 1) {
+    topState = "JOB & SPEED";
+  } else if (page == 2) {
+    topState = "TEMPS & NET";
+  } else {
+    topState = String(st.gcodeState);
+    if (topState == "RUNNING") topState = "PRINTING";
+    else if (topState == "FINISH") topState = "DONE!";
+  }
   display.drawString(15, 0, topState);
 
   display.setTextAlignment(TEXT_ALIGN_RIGHT);
@@ -169,37 +191,68 @@ void drawStatusScreen() {
   int pct = (st.percent >= 0 && st.percent <= 100) ? st.percent : 0;
   display.drawProgressBar(0, 12, 127, 4, pct);
 
-  // --- Cyan Body (y = 16..63): 2-Column Dashboard ---
-  display.setFont(ArialMT_Plain_10);
-  display.setTextAlignment(TEXT_ALIGN_LEFT);
-  display.drawString(1, 18, "LAYER");
-  display.drawString(68, 18, "TIME LEFT");
-  display.drawVerticalLine(63, 19, 29);
+  if (page == 0) {
+    // --- Page 1: 2-Column Dashboard ---
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+    display.drawString(1, 18, "LAYER");
+    display.drawString(68, 18, "TIME LEFT");
+    display.drawVerticalLine(63, 19, 29);
 
-  display.setFont(ArialMT_Plain_16);
-  String layerVal = (st.layer >= 0) ? (String(st.layer) + (st.totalLayers > 0 ? "/" + String(st.totalLayers) : "")) : "--/--";
-  display.drawString(1, 29, layerVal);
+    display.setFont(ArialMT_Plain_16);
+    String layerVal = (st.layer >= 0) ? (String(st.layer) + (st.totalLayers > 0 ? "/" + String(st.totalLayers) : "")) : "--/--";
+    display.drawString(1, 29, layerVal);
 
-  String timeVal = "--";
-  if (st.remainingMin >= 0) {
-    int h = st.remainingMin / 60;
-    int m = st.remainingMin % 60;
-    timeVal = (h > 0) ? (String(h) + "h " + String(m) + "m") : (String(m) + "m");
+    String timeVal = "--";
+    if (st.remainingMin >= 0) {
+      int h = st.remainingMin / 60;
+      int m = st.remainingMin % 60;
+      timeVal = (h > 0) ? (String(h) + "h " + String(m) + "m") : (String(m) + "m");
+    }
+    display.drawString(68, 29, timeVal);
+
+    display.drawHorizontalLine(0, 50, 128);
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+    String nStr = "N:" + (st.nozzleTemp >= 0 ? String(st.nozzleTemp) + "C" : "--");
+    String bStr = "B:" + (st.bedTemp >= 0 ? String(st.bedTemp) + "C" : "--");
+    display.drawString(0, 53, nStr + "  " + bStr);
+
+    display.setTextAlignment(TEXT_ALIGN_RIGHT);
+    String modeTag = (strstr(cfg.host, "bambulab") != nullptr) ? "CLD" : "LAN";
+    display.drawString(112, 53, modeTag);
+    drawWifiBars(116, 63, WiFi.RSSI(), WiFi.status() == WL_CONNECTED);
+  } else if (page == 1) {
+    // --- Page 2: Job Filename & Speed ---
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+    String fn = String(st.filename);
+    if (fn.length() > 21) fn = fn.substring(0, 20) + "..";
+    display.drawString(0, 18, "FILE: " + fn);
+
+    const char* spdName = (st.spdLvl == 1) ? "SILENT" : (st.spdLvl == 3) ? "SPORT" : (st.spdLvl == 4) ? "LUDIC" : "STD";
+    display.drawString(0, 32, "SPD : " + String(st.spdMag) + "% (" + spdName + ")");
+
+    display.drawHorizontalLine(0, 50, 128);
+    String errStr = (st.printError == 0) ? "ERR: OK" : ("ERR: 0x" + String(st.printError, HEX));
+    display.drawString(0, 53, errStr);
+    display.setTextAlignment(TEXT_ALIGN_RIGHT);
+    display.drawString(128, 53, "2/3");
+  } else {
+    // --- Page 3: Target Temps & Network ---
+    display.setFont(ArialMT_Plain_10);
+    display.setTextAlignment(TEXT_ALIGN_LEFT);
+    String ns = "NOZ: " + (st.nozzleTemp >= 0 ? String(st.nozzleTemp) : "--") + "/" + (st.nozzleTarget >= 0 ? String(st.nozzleTarget) : "--") + "C";
+    String bs = "BED: " + (st.bedTemp >= 0 ? String(st.bedTemp) : "--") + "/" + (st.bedTarget >= 0 ? String(st.bedTarget) : "--") + "C";
+    display.drawString(0, 17, ns);
+    display.drawString(0, 28, bs);
+    display.drawString(0, 39, "P-WIFI: " + String(st.printerWifi));
+
+    display.drawHorizontalLine(0, 50, 128);
+    display.drawString(0, 53, "IP: " + WiFi.localIP().toString());
+    display.setTextAlignment(TEXT_ALIGN_RIGHT);
+    display.drawString(128, 53, "3/3");
   }
-  display.drawString(68, 29, timeVal);
-
-  // --- Bottom Divider & Temps + Mode + Signal ---
-  display.drawHorizontalLine(0, 50, 128);
-  display.setFont(ArialMT_Plain_10);
-  display.setTextAlignment(TEXT_ALIGN_LEFT);
-  String nStr = "N:" + (st.nozzleTemp >= 0 ? String(st.nozzleTemp) + "C" : "--");
-  String bStr = "B:" + (st.bedTemp >= 0 ? String(st.bedTemp) + "C" : "--");
-  display.drawString(0, 53, nStr + "  " + bStr);
-
-  display.setTextAlignment(TEXT_ALIGN_RIGHT);
-  String modeTag = (strstr(cfg.host, "bambulab") != nullptr) ? "CLD" : "LAN";
-  display.drawString(112, 53, modeTag);
-  drawWifiBars(116, 63, WiFi.RSSI(), WiFi.status() == WL_CONNECTED);
 
   display.display();
 }
@@ -644,6 +697,10 @@ void mqttPublishPushAll() {
 void applyJsonField(const char* key, const char* val) {
   if (strcmp(key, "gcode_state") == 0) {
     strlcpy(st.gcodeState, val, sizeof(st.gcodeState));
+  } else if (strcmp(key, "subtask_name") == 0) {
+    strlcpy(st.filename, val, sizeof(st.filename));
+  } else if (strcmp(key, "wifi_signal") == 0) {
+    strlcpy(st.printerWifi, val, sizeof(st.printerWifi));
   } else if (strcmp(key, "mc_percent") == 0) {
     st.percent = atoi(val);
   } else if (strcmp(key, "mc_remaining_time") == 0) {
@@ -654,8 +711,18 @@ void applyJsonField(const char* key, const char* val) {
     st.totalLayers = atoi(val);
   } else if (strcmp(key, "nozzle_temper") == 0) {
     st.nozzleTemp = (int)atof(val);
+  } else if (strcmp(key, "nozzle_target_temper") == 0) {
+    st.nozzleTarget = (int)atof(val);
   } else if (strcmp(key, "bed_temper") == 0) {
     st.bedTemp = (int)atof(val);
+  } else if (strcmp(key, "bed_target_temper") == 0) {
+    st.bedTarget = (int)atof(val);
+  } else if (strcmp(key, "spd_mag") == 0) {
+    st.spdMag = atoi(val);
+  } else if (strcmp(key, "spd_lvl") == 0) {
+    st.spdLvl = atoi(val);
+  } else if (strcmp(key, "print_error") == 0) {
+    st.printError = (uint32_t)strtoul(val, nullptr, 10);
   }
 }
 
