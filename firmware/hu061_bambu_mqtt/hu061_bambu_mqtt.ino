@@ -236,7 +236,8 @@ void handleRoot() {
                 "Password (bo trong neu nhap Email Code)<input name='cpass' type='password'>"
                 "Email Verify Code (6 so, neu co)<input name='code' placeholder='123456'>"
                 "Printer Serial<input name='serial' value='" + htmlEscape(cfg.serial) + "' required>"
-                "<button type='submit'>Login & Lay Token</button></form></div>"
+                "<button type='submit' name='act' value='sendcode' style='background:#30363d'>Gui Ma Email (khong can Pass)</button>"
+                "<button type='submit' name='act' value='login'>Login & Lay Token</button></form></div>"
                 "<p style='text-align:center'><a href='/debug'>Debug Log</a> &middot; <a href='/update'>OTA Update (.bin)</a></p></body></html>";
   server.send(200, "text/html", html);
 }
@@ -369,10 +370,25 @@ void handleCloudLogin() {
   String cpass = server.arg("cpass");
   String code = server.arg("code");
   String serial = server.arg("serial");
+  String act = server.arg("act");
   email.trim(); code.trim(); serial.trim();
 
   const char* apiHost = (region == "cn") ? "api.bambulab.cn" : "api.bambulab.com";
   const char* mqttHost = (region == "cn") ? "cn.mqtt.bambulab.com" : "us.mqtt.bambulab.com";
+
+  if (act == "sendcode") {
+    int c2 = 0; String r2;
+    if (!bambuApiPost(apiHost, "/v1/user-service/user/sendemail/code", "{\"email\":\"" + email + "\",\"type\":\"codeLogin\"}", c2, r2)) {
+      server.send(500, "text/html", "<h3>Khong ket noi duoc api.bambulab.com</h3><a href='/'>Quay lai</a>");
+      return;
+    }
+    if (c2 >= 200 && c2 < 300) {
+      server.send(200, "text/html", "<h3>Da gui ma 6 so ve " + email + "! Quay lai nhap ma vao o Email Verify Code roi bam Login & Lay Token.</h3><a href='/'>Quay lai</a>");
+    } else {
+      server.send(c2 > 0 ? c2 : 500, "text/html", "<h3>Loi gui ma HTTP " + String(c2) + ": " + extractJsonStr(r2, "message") + "</h3><a href='/'>Quay lai</a>");
+    }
+    return;
+  }
 
   String body;
   if (code.length() > 0) {
